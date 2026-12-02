@@ -51,6 +51,16 @@ The database is created automatically the first time the app starts. Without `DA
 
 Keep the terminal open while using the site; press `Ctrl+C` to stop the server.
 
+## Deploy on Render
+
+The repository includes a Render Blueprint in `render.yaml`. To deploy it:
+
+1. Sign in to the [Render Dashboard](https://dashboard.render.com).
+2. Choose **New > Blueprint** and connect `Tehmeena-bb/QR-Checking`.
+3. Keep the Blueprint settings from `render.yaml` and deploy the `qr-checking` web service.
+
+The Blueprint pins Python 3.11.11 for the saved model, installs the dependencies, and starts the app with Gunicorn. The app uses SQLite by default, but Render's free service filesystem is temporary, so scan history may be lost when the service restarts or redeploys. To keep history, attach a PostgreSQL database and set the service's `DATABASE_URL` environment variable to its connection string; the app already supports this.
+
 ### If the model does not load
 
 The model was exported with scikit-learn 1.6.1 and includes the TF-IDF vectorizer and Logistic Regression classifier. The requirements file pins that version to avoid model-version compatibility warnings. If you replace the model with a different export, install the scikit-learn version that was used to save that replacement.
@@ -118,4 +128,4 @@ For webcam use, open the app on `http://127.0.0.1:5000` or another HTTPS origin 
 - Dataset and test-split metrics in the training notebook may not reflect new phishing campaigns or unseen domains.
 - A “likely safe” classification is not a safety guarantee. Verify links independently before entering credentials or payment details.
 - Uploaded image bytes are processed in memory and are not persisted. Scan text/URLs and model outcomes are saved locally in the history database.
-- The Flask development server is intended for local project use, not public production hosting.
+- The Flask development server is for local use; deploy with the production WSGI server configured in `render.yaml`.
