@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Scan result{% endblock %}
+{% block content %}
+<div class="page-container result-page">
+  <section class="result-heading">
+    <div>
+      <a class="back-link" href="{{ url_for('history') }}"><span aria-hidden="true">←</span> Back to scan history</a>
+      <span class="eyebrow"><i></i> ANALYSIS REPORT</span>
+      <h1>Scan <span>result.</span></h1>
+    </div>
+    {% if scan %}
+    <span class="result-time"><span aria-hidden="true">◷</span> {{ scan.created_at|replace('T', ' ')|replace('+00:00', ' UTC') }}</span>
+    {% endif %}
+  </section>
+  {% if scan %}
+    {% if scan.prediction == 'phishing' %}
+      <section class="verdict-banner verdict-banner-danger" aria-label="Model assessment">
+        <span class="verdict-symbol" aria-hidden="true">⚠</span>
+        <div><span class="eyebrow">MODEL ASSESSMENT</span><h2>Potential phishing</h2><p>The model found URL patterns associated with phishing. Do not visit unless you can independently verify it.</p></div>
+        <span class="risk-label">HIGH RISK SIGNAL</span>
+      </section>
+    {% elif scan.prediction == 'safe' %}
+      <section class="verdict-banner verdict-banner-safe" aria-label="Model assessment">
+        <span class="verdict-symbol" aria-hidden="true">✓</span>
+        <div><span class="eyebrow">MODEL ASSESSMENT</span><h2>Likely safe</h2><p>No strong phishing patterns were detected in this URL.</p></div>
+        <span class="risk-label">LOWER RISK SIGNAL</span>
+      </section>
+    {% else %}
+      <section class="verdict-banner verdict-banner-neutral" aria-label="QR content">
+        <span class="verdict-symbol" aria-hidden="true">?</span>
+        <div><span class="eyebrow">QR CONTENT</span><h2>Not a URL</h2><p>This QR code contains non-web content. It was not classified as safe or phishing.</p></div>
+        <span class="risk-label">NOT CLASSIFIED</span>
+      </section>
+    {% endif %}
+
+    <section class="result-metrics" aria-label="Scan metrics">
+      <article class="result-card extracted-card">
+        <div class="result-card-content">
+          <div class="result-card-label"><span>EXTRACTED CONTENT</span><span class="source-badge">{% if scan.source == 'image_upload' %}Image Upload{% elif scan.source == 'manual_url' %}Manual URL{% else %}Webcam{% endif %}</span></div>
+          <div class="extracted-value"><p>{{ scan.url or scan.content }}</p><button class="icon-button copy-url" type="button" data-copy-text="{{ scan.url or scan.content }}" aria-label="Copy extracted URL" title="Copy URL">▣</button></div>
+        </div>
+        <div class="result-card-foot">
+          {% if scan.url and scan.url[:7]|lower == 'http://' %}<span class="http-warning">♙ Unencrypted HTTP</span>{% endif %}
+          <span>↗ Link never opened</span>
+        </div>
+      </article>
+      {% if scan.prediction != 'not_a_web_url' %}
+      {% set phishing_percent = scan.phishing_probability * 100 %}
+      <article class="result-card probability-card">
+        <div>
+          <div class="result-card-label"><span>PHISHING PROBABILITY</span><span class="probability-level {% if scan.prediction == 'phishing' %}danger-text{% else %}safe-text{% endif %}">{% if phishing_percent >= 80 %}CRITICAL{% elif phishing_percent >= 50 %}ELEVATED{% else %}MODEL SCORE{% endif %}</span></div>
+          <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
+          <div class="probability-track" role="progressbar" aria-valuenow="{{ '%.2f'|format(phishing_percent) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Phishing probability {{ '%.2f'|format(phishing_percent) }} percent"><span class="{% if scan.prediction == 'phishing' %}track-danger{% else %}track-safe{% endif %}" style="width: {{ '%.2f'|format(phishing_percent) }}%"></span></div>
+        </div>
+        <span class="result-card-foot">Model score · not a certainty</span>
+      </article>
+      {% endif %}
+    </section>
+
+    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Keep your guard up.</strong> This tool analyzes URL text only. It does not check page content, redirects, or the live reputation of a website. Never rely on a “likely safe” result alone.</p></aside>
+    <div class="result-actions"><a class="button button-primary" href="{{ url_for('scanner') }}">Scan another <span>→</span></a><a class="button button-secondary" href="{{ url_for('history') }}">View scan history</a><span class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></span></div>
+  {% else %}
+    <section class="empty-state"><h2>Result not found</h2><p>This scan may have been cleared or the address may be incorrect.</p><a class="button button-primary" href="{{ url_for('history') }}">Return to scan history</a></section>
+  {% endif %}
+</div>
+{% endblock %}

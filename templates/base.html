@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0f17">
+  <meta name="description" content="A local-first QR code and URL phishing-detection tool for fast, private inspection.">
+  <title>{% block title %}QR Sentinel{% endblock %} — QR Sentinel</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {% block head %}{% endblock %}
+</head>
+<body>
+  <div class="app-shell">
+    <header class="site-header">
+      <div class="header-inner">
+        <a class="brand" href="{{ url_for('index') }}" aria-label="QR Sentinel home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M4 4h9v9H4zM19 4h9v9h-9zM4 19h9v9H4z" stroke="currentColor" stroke-width="2.4"/>
+              <path d="M20 20h4v4h-4zM26 26h2M20 27v1M27 20v2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <span class="brand-copy"><b>QR SENTINEL</b><small>Local Engine</small></span>
+        </a>
+        <button class="menu-toggle" type="button" aria-label="Toggle navigation" aria-expanded="false">☰</button>
+        <nav class="primary-nav" aria-label="Primary navigation">
+          <a class="{% if request.endpoint == 'index' %}active{% endif %}" href="{{ url_for('index') }}">Overview</a>
+          <a class="{% if request.endpoint == 'scanner' %}active{% endif %}" href="{{ url_for('scanner') }}">Scanner</a>
+          <a class="{% if request.endpoint == 'history' or request.endpoint == 'result' %}active{% endif %}" href="{{ url_for('history') }}">Scan history</a>
+          <a class="{% if request.endpoint == 'about' %}active{% endif %}" href="{{ url_for('about') }}">About</a>
+        </nav>
+        <a class="header-cta" href="{{ url_for('scanner') }}">
+          <span aria-hidden="true">◎</span> Start a scan
+        </a>
+      </div>
+    </header>
+    <main class="main-content">
+      {% block content %}{% endblock %}
+    </main>
+    <footer class="site-footer">
+      <div class="footer-inner">
+        <a class="footer-brand" href="{{ url_for('index') }}">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none">
+              <path d="M4 4h9v9H4zM19 4h9v9h-9zM4 19h9v9H4z" stroke="currentColor" stroke-width="2.4"/>
+              <path d="M20 20h4v4h-4zM26 26h2M20 27v1M27 20v2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            </svg>
+          </span>
+          <b>QR SENTINEL</b>
+        </a>
+        <nav class="footer-nav" aria-label="Footer navigation">
+          <a href="{{ url_for('index') }}">Overview</a>
+          <a href="{{ url_for('scanner') }}">Scanner</a>
+          <a href="{{ url_for('history') }}">Scan history</a>
+          <a href="{{ url_for('about') }}">About</a>
+        </nav>
+        <span class="copyright">© 2026 QR Sentinel</span>
+      </div>
+    </footer>
+  </div>
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

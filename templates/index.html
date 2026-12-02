@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<div class="page-container overview-page">
+  <section class="overview-hero">
+    <div class="hero-copy">
+      <h1>Look closer.<br><span>Scan safer.</span></h1>
+      <p>Check where a QR code leads before you visit. Analyze a QR image, use your webcam, or paste a web address into your trained phishing-detection model.</p>
+      <div class="hero-actions">
+        <a class="button button-primary" href="{{ url_for('scanner') }}">Open scanner <span aria-hidden="true">↗</span></a>
+        <a class="button button-secondary" href="{{ url_for('about') }}">How it works <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="telemetry-strip" aria-label="Privacy and model facts">
+        <div><strong>0</strong><span>External requests</span></div>
+        <div><strong class="accent-text">3</strong><span>Scan methods</span></div>
+        <div><strong>Local</strong><span>Model inference</span></div>
+      </div>
+    </div>
+    <div class="inspection-card">
+      <div class="inspection-heading">
+        <span>QR / INSPECTION</span>
+        <span class="active-check"><i></i> ACTIVE CHECK</span>
+      </div>
+      <div class="hero-qr">
+        <svg viewBox="0 0 160 160" fill="currentColor" role="img" aria-label="Illustration of a QR code under inspection">
+          <path d="M12 12h44v44H12V12zm8 8v28h28V20H20zm8 8h12v12H28V28z"></path>
+          <path d="M104 12h44v44h-44V12zm8 8v28h28V20h-28zm8 8h12v12h-12V28z"></path>
+          <path d="M12 104h44v44H12v-44zm8 8v28h28v-28H20zm8 8h12v12H28v-12z"></path>
+          <rect x="68" y="16" width="10" height="10"></rect><rect x="84" y="16" width="10" height="10"></rect>
+          <rect x="68" y="34" width="10" height="10"></rect><rect x="84" y="46" width="10" height="10"></rect>
+          <rect x="16" y="68" width="10" height="10"></rect><rect x="36" y="68" width="10" height="10"></rect>
+          <rect x="52" y="68" width="10" height="10"></rect><rect x="72" y="68" width="16" height="10"></rect>
+          <rect x="104" y="68" width="10" height="10"></rect><rect x="128" y="68" width="16" height="10"></rect>
+          <rect x="24" y="84" width="10" height="10"></rect><rect x="68" y="88" width="10" height="10"></rect>
+          <rect x="92" y="88" width="10" height="10"></rect><rect x="116" y="88" width="10" height="10"></rect>
+          <rect x="136" y="88" width="10" height="10"></rect><rect x="68" y="108" width="10" height="10"></rect>
+          <rect x="88" y="108" width="10" height="10"></rect><rect x="108" y="108" width="10" height="10"></rect>
+          <rect x="132" y="108" width="12" height="10"></rect><rect x="76" y="128" width="10" height="10"></rect>
+          <rect x="100" y="128" width="14" height="10"></rect><rect x="128" y="132" width="16" height="12"></rect>
+        </svg>
+        <span class="hero-scan-line"></span>
+      </div>
+      <div class="decoded-preview">
+        <div class="preview-label"><span>Example payload</span><span class="preview-demo">DEMO</span></div>
+        <p>Ready to inspect your first QR code or URL.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="ways-section">
+    <div class="section-heading">
+      <div><span class="eyebrow">READY WHEN YOU ARE</span><h2>One scan. <span>Three ways in.</span></h2></div>
+      <a class="section-link" href="{{ url_for('scanner') }}">Go to scanner <span>→</span></a>
+    </div>
+    <div class="ways-grid">
+      <a class="way-card" href="{{ url_for('scanner') }}#panel-upload">
+        <div class="way-card-top"><span class="way-icon">▦</span><span>IMAGE</span></div>
+        <div><h3>Upload a QR image</h3><p>Choose an image and let the scanner decode its web address.</p></div>
+        <div class="way-card-bottom"><span>Select file</span><span>↗</span></div>
+      </a>
+      <a class="way-card" href="{{ url_for('scanner') }}#panel-webcam">
+        <div class="way-card-top"><span class="way-icon way-icon-blue">▣</span><span>LIVE</span></div>
+        <div><h3>Scan with webcam</h3><p>Use your laptop camera to scan a QR code in real time.</p></div>
+        <div class="way-card-bottom"><span>Open camera</span><span>↗</span></div>
+      </a>
+      <a class="way-card" href="{{ url_for('scanner') }}#panel-url">
+        <div class="way-card-top"><span class="way-icon">↗</span><span>URL</span></div>
+        <div><h3>Analyze a URL</h3><p>Paste a URL address to get a model prediction and phishing-risk probability.</p></div>
+        <div class="way-card-bottom"><span>Paste address</span><span>↗</span></div>
+      </a>
+    </div>
+  </section>
+</div>
+{% endblock %}

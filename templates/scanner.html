@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Scanner{% endblock %}
+{% block content %}
+<div class="page-container scanner-page">
+  <section class="page-heading centered-heading">
+    <span class="eyebrow"><i></i> QR / URL ANALYZER <i></i></span>
+    <h1>Choose how to <span>scan.</span></h1>
+    <p>Decode a QR code or analyze a URL.</p>
+  </section>
+
+  <section class="scan-workspace" aria-label="QR and URL scanner">
+    <div class="scan-tabs" role="tablist" aria-label="Scan methods">
+      <button class="scan-tab active" type="button" role="tab" id="tab-upload" aria-selected="true" aria-controls="panel-upload" data-scan-tab="panel-upload"><span aria-hidden="true">▦</span> Image upload</button>
+      <button class="scan-tab" type="button" role="tab" id="tab-webcam" aria-selected="false" aria-controls="panel-webcam" data-scan-tab="panel-webcam"><span aria-hidden="true">▣</span> Live webcam</button>
+      <button class="scan-tab" type="button" role="tab" id="tab-url" aria-selected="false" aria-controls="panel-url" data-scan-tab="panel-url"><span aria-hidden="true">↗</span> Paste a URL</button>
+    </div>
+
+    <section class="scan-panel" id="panel-upload" role="tabpanel" aria-labelledby="tab-upload" data-scan-panel>
+      <div class="panel-topline">
+        <div><h2>Upload QR image</h2><p>Choose a clear PNG, JPG, JPEG, or WEBP image with the entire QR code visible.</p></div>
+        <span class="file-type-badge">PNG · JPG · JPEG</span>
+      </div>
+      <form id="upload-form">
+        <input id="qr-image" name="image" type="file" accept="image/png,image/jpeg,image/webp" hidden>
+        <div class="upload-dropzone" id="upload-dropzone" tabindex="0" role="button" aria-label="Choose a QR-code image or drop one here">
+          <span class="upload-icon" aria-hidden="true">⇧</span>
+          <p>Drop an image here or <button class="text-button" type="button" id="choose-image">browse files</button></p>
+          <small>Maximum file size: 5 MB</small>
+          <div class="upload-actions">
+            <button class="button button-primary" type="button" id="choose-image-primary">Choose QR image <span aria-hidden="true">⇧</span></button>
+          </div>
+        </div>
+        <div class="upload-preview-state" id="upload-preview-state" hidden>
+          <img class="qr-thumbnail" id="qr-preview" alt="Preview of the selected QR-code image">
+          <div class="file-details">
+            <span class="eyebrow">IMAGE READY TO SCAN</span>
+            <strong id="file-name">Selected image</strong>
+            <small id="file-size"></small>
+          </div>
+          <div class="preview-actions">
+            <button class="button button-secondary" type="button" id="change-image">Change image</button>
+            <button class="button button-secondary" type="button" id="preview-image" disabled>Preview image</button>
+            <button class="button button-primary" type="submit">Analyze QR image <span aria-hidden="true">→</span></button>
+          </div>
+        </div>
+      </form>
+      <dialog class="image-preview-dialog" id="image-preview-dialog">
+        <div class="dialog-heading"><strong>Selected QR image</strong><button class="icon-button" id="close-image-preview" type="button" aria-label="Close preview">×</button></div>
+        <img id="qr-preview-large" alt="Full-size preview of the selected QR-code image">
+      </dialog>
+      <div class="privacy-strip">
+        <span><i>◇</i> URL-only text analysis</span>
+        <span><i>↗</i> Zero destination visits</span>
+        <span><i>▤</i> Saved locally in SQLite</span>
+      </div>
+    </section>
+
+    <section class="scan-panel" id="panel-webcam" role="tabpanel" aria-labelledby="tab-webcam" data-scan-panel hidden>
+      <div class="panel-topline">
+        <div><h2>Live webcam scan</h2><p>Your browser asks permission to use your laptop camera. Video is never saved.</p></div>
+        <span class="file-type-badge">CAMERA PERMISSION</span>
+      </div>
+      <div class="camera-view" id="camera-view">
+        <div class="camera-placeholder" id="camera-placeholder"><span class="camera-glyph" aria-hidden="true">◎</span><strong>Camera preview</strong><small>Start the camera when you're ready</small></div>
+        <video id="camera-video" playsinline muted hidden></video>
+        <div class="camera-overlay" id="camera-overlay" hidden><span class="camera-corner corner-tl"></span><span class="camera-corner corner-tr"></span><span class="camera-corner corner-bl"></span><span class="camera-corner corner-br"></span><span class="camera-sweep"></span></div>
+        <div class="camera-status" id="camera-status" hidden><i></i><span class="camera-status-text">Looking for a QR code</span></div>
+      </div>
+      <div class="camera-actions">
+        <button class="button button-primary" type="button" id="start-camera">Start camera <span aria-hidden="true">→</span></button>
+        <button class="button button-secondary" type="button" id="stop-camera" hidden>Stop camera</button>
+        <span>Use localhost or HTTPS for camera access.</span>
+      </div>
+    </section>
+
+    <section class="scan-panel" id="panel-url" role="tabpanel" aria-labelledby="tab-url" data-scan-panel hidden>
+      <div class="panel-topline">
+        <div><h2>Analyze a URL address</h2><p>Paste a URL address to get a model prediction and phishing-risk probability.</p></div>
+        <span class="file-type-badge">HTTP / HTTPS</span>
+      </div>
+      <form id="url-form" class="url-form">
+        <label class="sr-only" for="url-input">URL address to analyze</label>
+        <span class="url-input-icon" aria-hidden="true">↗</span>
+        <input id="url-input" name="url" type="text" inputmode="url" autocomplete="url" maxlength="2048" placeholder="https://wikipedia.org" required>
+        <button class="button button-primary" type="submit">Analyze <span aria-hidden="true">→</span></button>
+      </form>
+    </section>
+
+    <div class="alert-box" id="scan-message" role="status" aria-live="polite" hidden></div>
+    <div class="live-result" id="live-result" aria-live="polite" hidden></div>
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/scanner.js') }}" defer></script>{% endblock %}
