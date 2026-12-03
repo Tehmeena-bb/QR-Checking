@@ -169,9 +169,6 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .url-form input::placeholder { color: #728198; }
 .url-form input:focus-visible { outline: 0; }
 .url-form .button { min-height: 35px; }
-.ai-consent { display: flex; align-items: flex-start; gap: 9px; padding: 11px 13px; border: 1px solid var(--border); border-radius: 6px; background: #101722; color: #a7b3c3; font-size: 9px; cursor: pointer; }
-.ai-consent input { flex: 0 0 auto; margin: 2px 0 0; accent-color: var(--primary); }
-.ai-consent strong { display: block; margin-bottom: 2px; color: var(--text); font-size: 10px; }
 .alert-box { margin-top: 13px; padding: 10px 12px; border: 1px solid rgba(251, 113, 133, .4); border-radius: 5px; background: rgba(136, 19, 55, .2); color: #fecdd3; font-size: 10px; }
 .live-result { margin-top: 13px; padding: 15px; border: 1px solid rgba(46, 230, 168, .28); border-radius: 6px; background: #111e20; }
 .live-result-heading h3 { margin: 5px 0 0; font: 600 17px var(--font-display); }

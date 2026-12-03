@@ -1,21 +1,14 @@
 from io import BytesIO
-import json
-import os
 import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import cv2
 import numpy as np
 from backend.app import create_app, normalize_database_url
-from backend.non_url_analyzer import (
-    OpenAIConfigurationError,
-    analyze_non_url_content,
-    redact_sensitive_content,
-)
+from backend.qr_content import redact_sensitive_content, score_non_url_content
 from backend.qr_scanner import QRImageError, decode_qr_image
 from backend.url_validator import InvalidURL, normalize_web_url
 
@@ -36,7 +29,7 @@ class URLValidationTests(unittest.TestCase):
             normalize_web_url("https:///path")
 
 
-class NonURLRedactionTests(unittest.TestCase):
+class QRContentTests(unittest.TestCase):
     def test_redacts_wifi_password_without_breaking_escaped_semicolons(self):
         payload = r"WIFI:T:WPA;S:Hostel;P:secret\;with\;semicolons;H:false;;"
         self.assertEqual(
@@ -44,80 +37,15 @@ class NonURLRedactionTests(unittest.TestCase):
             "WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;",
         )
 
-    def test_openai_returns_structured_non_url_report(self):
-        report = {
-            "content_type": "Plain text",
-            "verdict": "uncertain",
-            "phishing_probability": 0.5,
-            "summary": "The content cannot be verified.",
-            "full_report": "No trusted source was supplied.",
-            "risk_factors": [],
-            "recommendations": ["Verify the source independently."],
-        }
-        client = SimpleNamespace(
-            responses=SimpleNamespace(
-                create=Mock(
-                    return_value=SimpleNamespace(output_text=json.dumps(report))
-                )
-            )
+    def test_non_url_line_count_rule_uses_requested_percentages(self):
+        self.assertEqual(
+            score_non_url_content("one\ntwo")["phishing_probability"],
+            0.1,
         )
-        with (
-            patch.dict(
-                os.environ,
-                {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "gpt-6-luna"},
-            ),
-            patch("backend.non_url_analyzer.OpenAI", return_value=client) as openai_client,
-        ):
-            result = analyze_non_url_content("Plain text")
-
-        self.assertEqual(result, report)
-        openai_client.assert_called_once_with(
-            api_key="test-key", timeout=20.0, max_retries=1
+        self.assertEqual(
+            score_non_url_content("one\ntwo\nthree")["phishing_probability"],
+            0.9,
         )
-        request = client.responses.create.call_args.kwargs
-        self.assertEqual(request["model"], "gpt-6-luna")
-        self.assertFalse(request["store"])
-        self.assertEqual(request["text"]["format"]["type"], "json_schema")
-
-    def test_openai_requires_api_key(self):
-        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
-            with self.assertRaises(OpenAIConfigurationError):
-                analyze_non_url_content("Plain text")
-
-    def test_wifi_payload_always_has_uncertain_ai_verdict(self):
-        response_report = {
-            "content_type": "Wi-Fi configuration",
-            "verdict": "no_obvious_phishing",
-            "phishing_probability": 0.02,
-            "summary": "The network looks safe.",
-            "full_report": "The Wi-Fi settings look normal.",
-            "risk_factors": [],
-            "recommendations": [],
-        }
-        client = SimpleNamespace(
-            responses=SimpleNamespace(
-                create=Mock(
-                    return_value=SimpleNamespace(
-                        output_text=json.dumps(response_report)
-                    )
-                )
-            )
-        )
-        with (
-            patch.dict(
-                os.environ,
-                {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "gpt-6-luna"},
-            ),
-            patch("backend.non_url_analyzer.OpenAI", return_value=client),
-        ):
-            result = analyze_non_url_content(
-                "WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;"
-            )
-
-        self.assertEqual(result["verdict"], "uncertain")
-        self.assertEqual(result["phishing_probability"], 0.5)
-        self.assertIn("cannot prove", result["summary"])
-        self.assertNotIn("looks safe", result["summary"])
 
 
 class DatabaseConfigTests(unittest.TestCase):
@@ -273,103 +201,75 @@ class ScannerAPITests(unittest.TestCase):
         self.assertIn(b"Image Upload", history_response.data)
         self.assertIn(b"Webcam", history_response.data)
 
-    def test_non_url_scan_requires_consent_and_never_stores_wifi_password(self):
-        payload = "WIFI:T:WPA;S:Hostel;P:secret123;H:false;;"
-        image = cv2.QRCodeEncoder_create().encode(payload)
-        image = cv2.resize(image, (290, 290), interpolation=cv2.INTER_NEAREST)
-        image = cv2.copyMakeBorder(
-            image, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+    def test_non_url_scans_use_line_count_and_redact_wifi_password(self):
+        test_cases = (
+            ("WIFI:T:WPA;S:Hostel;P:secret123;H:false;;", 0.1, "[REDACTED]"),
+            ("first line\nsecond line\nthird line", 0.9, None),
         )
-        encoded, image_bytes = cv2.imencode(".png", image)
-        self.assertTrue(encoded)
+        for payload, expected_probability, expected_content in test_cases:
+            with self.subTest(payload=payload):
+                image = cv2.QRCodeEncoder_create().encode(payload)
+                image = cv2.resize(image, (290, 290), interpolation=cv2.INTER_NEAREST)
+                image = cv2.copyMakeBorder(
+                    image, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+                )
+                encoded, image_bytes = cv2.imencode(".png", image)
+                self.assertTrue(encoded)
 
-        with patch("backend.app.analyze_non_url_content") as analyze:
-            response = self.client.post(
-                "/api/scan-image",
-                data={
-                    "image": (BytesIO(image_bytes.tobytes()), "wifi.png"),
-                    "ai_consent": "false",
-                },
-                content_type="multipart/form-data",
-            )
+                response = self.client.post(
+                    "/api/scan-image",
+                    data={"image": (BytesIO(image_bytes.tobytes()), "code.png")},
+                    content_type="multipart/form-data",
+                )
 
-        self.assertEqual(response.status_code, 200)
-        result = response.get_json()
-        self.assertEqual(result["status"], "not_a_web_url")
-        self.assertEqual(
-            result["message"],
-            "This QR contains WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;",
-        )
-        analyze.assert_not_called()
+                self.assertEqual(response.status_code, 200)
+                result = response.get_json()
+                self.assertEqual(result["status"], "non_url_analyzed")
+                self.assertEqual(result["phishing_probability"], expected_probability)
+                self.assertEqual(result["method"], "Line-count rule")
+                if expected_content:
+                    self.assertIn(expected_content, result["content"])
+
+                report_page = self.client.get(result["result_url"])
+                self.assertIn(f"{expected_probability * 100:.2f}".encode(), report_page.data)
+                self.assertNotIn(b"Generate AI risk report", report_page.data)
+                self.assertNotIn(b"PHISHING PROBABILITY", report_page.data)
+
         history_response = self.client.get("/history")
         self.assertNotIn(b"secret123", history_response.data)
-        self.assertIn(b"[REDACTED]", history_response.data)
-        report_page = self.client.get(result["result_url"])
-        self.assertIn(b"Generate AI risk report", report_page.data)
-        self.assertIn(b"sent to an external AI service", report_page.data)
 
-        report = {
-            "content_type": "Wi-Fi configuration",
-            "verdict": "uncertain",
-            "phishing_probability": 0.5,
-            "summary": "The payload describes Wi-Fi settings.",
-            "full_report": "The QR text cannot verify the network owner.",
-            "risk_factors": [],
-            "recommendations": ["Confirm the network name with hostel staff."],
-        }
-        with patch("backend.app.analyze_non_url_content", return_value=report) as analyze:
-            generated = self.client.post(f"/result/{result['scan_id']}/analyze")
-        self.assertEqual(generated.status_code, 302)
-        analyze.assert_called_once_with("WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;")
-        report_page = self.client.get(result["result_url"])
-        self.assertIn(b"50.00", report_page.data)
-        self.assertIn(b"The QR text cannot verify the network owner.", report_page.data)
-        self.assertNotIn(b"secret123", report_page.data)
+    def test_old_non_url_scan_gets_line_count_score_on_result_page(self):
+        connection = sqlite3.connect(Path(self.temp_dir.name) / "test-scans.db")
+        try:
+            with connection:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO scans (
+                        created_at, source, content, url, prediction,
+                        phishing_probability, safe_probability, method, analysis_report
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        "2026-12-03T00:00:00+00:00",
+                        "webcam",
+                        "one\ntwo\nthree",
+                        None,
+                        "not_a_web_url",
+                        None,
+                        None,
+                        "URL validation",
+                        None,
+                    ),
+                )
+                scan_id = cursor.lastrowid
+        finally:
+            connection.close()
 
-    def test_consented_non_url_scan_returns_and_saves_ai_report(self):
-        payload = "WIFI:T:WPA;S:Hostel;P:secret123;H:false;;"
-        image = cv2.QRCodeEncoder_create().encode(payload)
-        image = cv2.resize(image, (290, 290), interpolation=cv2.INTER_NEAREST)
-        image = cv2.copyMakeBorder(
-            image, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=(255, 255, 255)
-        )
-        encoded, image_bytes = cv2.imencode(".png", image)
-        self.assertTrue(encoded)
-        report = {
-            "content_type": "Wi-Fi configuration",
-            "verdict": "uncertain",
-            "phishing_probability": 0.5,
-            "summary": "The payload describes Wi-Fi settings.",
-            "full_report": "The QR text cannot verify the network owner.",
-            "risk_factors": [],
-            "recommendations": ["Confirm the network name with hostel staff."],
-        }
-
-        with patch("backend.app.analyze_non_url_content", return_value=report) as analyze:
-            response = self.client.post(
-                "/api/scan-image",
-                data={
-                    "image": (BytesIO(image_bytes.tobytes()), "wifi.png"),
-                    "ai_consent": "true",
-                },
-                content_type="multipart/form-data",
-            )
-
-        self.assertEqual(response.status_code, 200)
-        result = response.get_json()
-        self.assertEqual(result["status"], "ai_analyzed")
-        self.assertEqual(result["prediction"], "uncertain")
-        self.assertEqual(result["phishing_probability"], 0.5)
-        self.assertIn("P:[REDACTED]", result["content"])
-        analyze.assert_called_once_with("WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;")
-
-        full_report = self.client.get(result["result_url"])
-        self.assertEqual(full_report.status_code, 200)
-        self.assertIn(b"The QR text cannot verify the network owner.", full_report.data)
-        self.assertIn(b"50.00", full_report.data)
-        self.assertNotIn(b"PHISHING RISK ESTIMATE", full_report.data)
-        self.assertNotIn(b"Generate AI risk report", full_report.data)
-        self.assertNotIn(b"secret123", full_report.data)
+        report_page = self.client.get(f"/result/{scan_id}")
+        self.assertEqual(report_page.status_code, 200)
+        self.assertIn(b"90.00", report_page.data)
+        self.assertNotIn(b"Risk report not generated", report_page.data)
+        self.assertNotIn(b"Generate AI risk report", report_page.data)
 
     def test_existing_wifi_scan_history_is_redacted_on_startup(self):
         db_path = Path(self.temp_dir.name) / "legacy-scans.db"

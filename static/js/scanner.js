@@ -16,7 +16,6 @@ const urlForm = document.querySelector("#url-form");
 const urlInput = document.querySelector("#url-input");
 const messageBox = document.querySelector("#scan-message");
 const resultBox = document.querySelector("#live-result");
-const aiConsent = document.querySelector("#ai-consent");
 const video = document.querySelector("#camera-video");
 const cameraPlaceholder = document.querySelector("#camera-placeholder");
 const cameraOverlay = document.querySelector("#camera-overlay");
@@ -92,7 +91,7 @@ function addElement(parent, tag, className, text) {
 function showResult(result) {
   resultBox.replaceChildren();
   resultBox.hidden = false;
-  const isNonUrl = ["not_a_web_url", "ai_analyzed"].includes(result.status);
+  const isNonUrl = ["not_a_web_url", "non_url_analyzed"].includes(result.status);
 
   if (isNonUrl) {
     addElement(resultBox, "p", "live-result-copy", `This QR contains ${result.content}`);
@@ -216,7 +215,6 @@ uploadForm.addEventListener("submit", async (event) => {
   try {
     const formData = new FormData();
     formData.append("image", image);
-    formData.append("ai_consent", String(aiConsent.checked));
     showResult(await postForm("/api/scan-image", formData));
   } catch (error) {
     showMessage(error.message);
@@ -298,7 +296,6 @@ async function scanFrames() {
         if (!frame) throw new Error("Could not capture a camera frame.");
         const formData = new FormData();
         formData.append("image", frame, "camera-frame.jpg");
-        formData.append("ai_consent", String(aiConsent.checked));
         const result = await postForm("/api/scan-frame", formData);
         if (!scanInProgress) return;
         if (result.status !== "not_found") {

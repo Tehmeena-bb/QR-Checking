@@ -9,10 +9,6 @@
   </section>
 
   <section class="scan-workspace" aria-label="QR and URL scanner">
-    <label class="ai-consent" for="ai-consent">
-      <input id="ai-consent" type="checkbox">
-      <span><strong>AI report for non-URL QR codes</strong> If selected, QR text is sent to an external AI service for a risk report. Wi-Fi passwords are masked. Usage may incur charges; do not scan confidential details.</span>
-    </label>
     <div class="scan-tabs" role="tablist" aria-label="Scan methods">
       <button class="scan-tab active" type="button" role="tab" id="tab-upload" aria-selected="true" aria-controls="panel-upload" data-scan-tab="panel-upload"><span aria-hidden="true">▦</span> Image upload</button>
       <button class="scan-tab" type="button" role="tab" id="tab-webcam" aria-selected="false" aria-controls="panel-webcam" data-scan-tab="panel-webcam"><span aria-hidden="true">▣</span> Live webcam</button>
@@ -55,7 +51,7 @@
       <div class="privacy-strip">
         <span><i>◇</i> URLs use the local model</span>
         <span><i>↗</i> Zero destination visits</span>
-        <span><i>▤</i> Non-URL AI report requires consent</span>
+        <span><i>▤</i> Non-URL uses line count: 3+ lines = 90%, 2 or fewer = 10%</span>
       </div>
     </section>
 

@@ -13,6 +13,7 @@
     {% endif %}
   </section>
   {% if scan %}
+    {% if scan.method != 'Line-count rule' %}
     {% if scan.prediction == 'phishing' %}
       <section class="verdict-banner verdict-banner-danger" aria-label="Model assessment">
         <span class="verdict-symbol" aria-hidden="true">⚠</span>
@@ -31,12 +32,7 @@
         <div><span class="eyebrow">AI ASSESSMENT</span><h2>Could not verify</h2><p>{{ scan.ai_report.summary }}</p></div>
         <span class="risk-label">UNCERTAIN</span>
       </section>
-    {% else %}
-      <section class="verdict-banner verdict-banner-neutral" aria-label="QR content">
-        <span class="verdict-symbol" aria-hidden="true">?</span>
-        <div><span class="eyebrow">QR CONTENT</span><h2>Risk report not generated</h2><p>Generate a report to get an AI-based phishing-risk estimate for this QR text.</p></div>
-        <span class="risk-label">AWAITING ANALYSIS</span>
-      </section>
+    {% endif %}
     {% endif %}
 
     <section class="result-metrics" aria-label="Scan metrics">
@@ -50,21 +46,8 @@
           <span>↗ Link never opened</span>
         </div>
       </article>
-      {% if scan.prediction == 'not_a_web_url' %}
-      <article class="result-card probability-card">
-        <div>
-          <div class="result-card-label"><span>PHISHING RISK ESTIMATE</span><span class="probability-level text-neutral">NOT GENERATED</span></div>
-          <p class="probability-number text-neutral">—</p>
-          <p class="live-result-copy">Select the button below to generate the report.</p>
-          <form method="post" action="{{ url_for('analyze_saved_scan', scan_id=scan.id) }}">
-            <button class="button button-primary" type="submit">Generate AI risk report <span aria-hidden="true">→</span></button>
-          </form>
-        </div>
-        <span class="result-card-foot">An estimate, not verification</span>
-      </article>
-      {% else %}
       {% set phishing_percent = scan.phishing_probability * 100 %}
-      {% if scan.ai_report %}
+      {% if scan.ai_report or scan.method == 'Line-count rule' %}
       <article class="result-card probability-card probability-number-only" aria-label="Phishing probability">
         <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
       </article>
@@ -78,12 +61,7 @@
         <span class="result-card-foot">Model score · not a certainty</span>
       </article>
       {% endif %}
-      {% endif %}
     </section>
-
-    {% if analysis_error %}
-    <div class="alert-box alert-error" role="alert">{{ analysis_error }}</div>
-    {% endif %}
 
     {% if scan.ai_report %}
     <section class="ai-report-card">
@@ -96,8 +74,6 @@
       <h3>Recommendations</h3><ul>{% for item in scan.ai_report.recommendations %}<li>{{ item }}</li>{% endfor %}</ul>
       {% endif %}
     </section>
-    {% elif scan.prediction == 'not_a_web_url' %}
-    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Before generating:</strong> The redacted QR text will be sent to an external AI service for analysis. Wi-Fi passwords are masked. Usage may incur charges; do not submit confidential content.</p></aside>
     {% endif %}
 
     {% if scan.ai_report or scan.url %}
