@@ -243,6 +243,8 @@ button:focus-visible, a:focus-visible, input:focus-visible { outline: 2px solid 
 .result-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; padding-top: 10px; border-top: 1px solid var(--border); color: #9aa8bb; font-size: 8px; }
 .http-warning { color: #fb7185; }
 .probability-card { min-height: 158px; }
+.probability-number-only { align-items: center; justify-content: center; }
+.probability-number-only .probability-number { margin: 0; }
 .probability-level { font-size: 7px; }
 .probability-number { margin: 8px 0 7px; font: 600 clamp(34px, 5vw, 46px)/1 var(--font-display); letter-spacing: -.04em; }
 .probability-number small { margin-left: 2px; font-size: .6em; }

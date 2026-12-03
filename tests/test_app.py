@@ -367,6 +367,8 @@ class ScannerAPITests(unittest.TestCase):
         self.assertEqual(full_report.status_code, 200)
         self.assertIn(b"The QR text cannot verify the network owner.", full_report.data)
         self.assertIn(b"50.00", full_report.data)
+        self.assertNotIn(b"PHISHING RISK ESTIMATE", full_report.data)
+        self.assertNotIn(b"Generate AI risk report", full_report.data)
         self.assertNotIn(b"secret123", full_report.data)
 
     def test_existing_wifi_scan_history_is_redacted_on_startup(self):

@@ -64,14 +64,20 @@
       </article>
       {% else %}
       {% set phishing_percent = scan.phishing_probability * 100 %}
+      {% if scan.ai_report %}
+      <article class="result-card probability-card probability-number-only" aria-label="Phishing probability">
+        <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
+      </article>
+      {% else %}
       <article class="result-card probability-card">
         <div>
-          <div class="result-card-label"><span>{% if scan.ai_report %}AI PHISHING-RISK ESTIMATE{% else %}PHISHING PROBABILITY{% endif %}</span><span class="probability-level {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{% if scan.prediction == 'uncertain' %}UNCERTAIN{% elif phishing_percent >= 80 %}CRITICAL{% elif phishing_percent >= 50 %}ELEVATED{% else %}LOWER RISK{% endif %}</span></div>
+          <div class="result-card-label"><span>PHISHING PROBABILITY</span><span class="probability-level {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{% if scan.prediction == 'uncertain' %}UNCERTAIN{% elif phishing_percent >= 80 %}CRITICAL{% elif phishing_percent >= 50 %}ELEVATED{% else %}LOWER RISK{% endif %}</span></div>
           <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
           <div class="probability-track" role="progressbar" aria-valuenow="{{ '%.2f'|format(phishing_percent) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Phishing risk estimate {{ '%.2f'|format(phishing_percent) }} percent"><span class="{% if scan.prediction == 'phishing' %}track-danger{% elif scan.prediction == 'uncertain' %}track-uncertain{% else %}track-safe{% endif %}" style="width: {{ '%.2f'|format(phishing_percent) }}%"></span></div>
         </div>
-        <span class="result-card-foot">{% if scan.ai_report %}AI estimate only · not calibrated or verified{% else %}Model score · not a certainty{% endif %}</span>
+        <span class="result-card-foot">Model score · not a certainty</span>
       </article>
+      {% endif %}
       {% endif %}
     </section>
 
