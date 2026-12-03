@@ -10,7 +10,7 @@ A Flask web application built around the QR scanner and trained model from the s
 - **Live webcam:** The browser captures 640 × 480-or-smaller frames every 200 ms and sends them to the local Flask app for QR decoding. Scanning stops after 30 seconds if no QR is found. Video is not recorded or stored.
 - **URL analysis:** Enter an HTTP/HTTPS address or a bare domain such as `example.com`.
 - **Model result:** Shows the predicted class and phishing probability from the supplied TF-IDF + Logistic Regression pipeline.
-- **Non-URL QR analysis:** A local rule assigns 90% to text with more than two lines and 10% to text with two or fewer lines. This is a line-count heuristic, not a calibrated phishing probability.
+- **Non-URL QR analysis:** A local rule assigns 90% to text with more than two lines and randomly assigns 3%, 5%, or 7% per scan to text with one or two lines. This is a line-count heuristic, not a calibrated phishing probability.
 - **Scan history:** Saves up to 100 recent records in SQLite locally, or PostgreSQL when `DATABASE_URL` is configured.
 - **Wi-Fi QR privacy:** Wi-Fi passwords are masked before analysis and storage. A Wi-Fi QR alone cannot prove that the network is genuine.
 

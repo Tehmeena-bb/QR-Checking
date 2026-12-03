@@ -38,10 +38,16 @@ class QRContentTests(unittest.TestCase):
         )
 
     def test_non_url_line_count_rule_uses_requested_percentages(self):
-        self.assertEqual(
-            score_non_url_content("one\ntwo")["phishing_probability"],
-            0.1,
-        )
+        for expected_probability in (0.03, 0.05, 0.07):
+            with self.subTest(expected_probability=expected_probability):
+                with patch(
+                    "backend.qr_content.random.choice",
+                    return_value=expected_probability,
+                ) as choose:
+                    result = score_non_url_content("one\ntwo")
+                self.assertEqual(result["phishing_probability"], expected_probability)
+                choose.assert_called_once_with((0.03, 0.05, 0.07))
+
         self.assertEqual(
             score_non_url_content("one\ntwo\nthree")["phishing_probability"],
             0.9,
@@ -203,7 +209,7 @@ class ScannerAPITests(unittest.TestCase):
 
     def test_non_url_scans_use_line_count_and_redact_wifi_password(self):
         test_cases = (
-            ("WIFI:T:WPA;S:Hostel;P:secret123;H:false;;", 0.1, "[REDACTED]"),
+            ("WIFI:T:WPA;S:Hostel;P:secret123;H:false;;", 0.05, "[REDACTED]"),
             ("first line\nsecond line\nthird line", 0.9, None),
         )
         for payload, expected_probability, expected_content in test_cases:
@@ -216,17 +222,25 @@ class ScannerAPITests(unittest.TestCase):
                 encoded, image_bytes = cv2.imencode(".png", image)
                 self.assertTrue(encoded)
 
-                response = self.client.post(
-                    "/api/scan-image",
-                    data={"image": (BytesIO(image_bytes.tobytes()), "code.png")},
-                    content_type="multipart/form-data",
-                )
+                with patch(
+                    "backend.qr_content.random.choice",
+                    return_value=expected_probability,
+                ) as choose:
+                    response = self.client.post(
+                        "/api/scan-image",
+                        data={"image": (BytesIO(image_bytes.tobytes()), "code.png")},
+                        content_type="multipart/form-data",
+                    )
 
                 self.assertEqual(response.status_code, 200)
                 result = response.get_json()
                 self.assertEqual(result["status"], "non_url_analyzed")
                 self.assertEqual(result["phishing_probability"], expected_probability)
                 self.assertEqual(result["method"], "Line-count rule")
+                if expected_probability == 0.9:
+                    choose.assert_not_called()
+                else:
+                    choose.assert_called_once_with((0.03, 0.05, 0.07))
                 if expected_content:
                     self.assertIn(expected_content, result["content"])
 
@@ -234,7 +248,10 @@ class ScannerAPITests(unittest.TestCase):
                 self.assertIn(f"{expected_probability * 100:.2f}".encode(), report_page.data)
                 self.assertNotIn(b"Generate AI risk report", report_page.data)
                 self.assertIn(b"PHISHING PROBABILITY", report_page.data)
-                self.assertIn(b"LOWER RISK" if expected_probability == 0.1 else b"CRITICAL", report_page.data)
+                self.assertIn(
+                    b"LOWER RISK" if expected_probability < 0.5 else b"CRITICAL",
+                    report_page.data,
+                )
 
         history_response = self.client.get("/history")
         self.assertNotIn(b"secret123", history_response.data)
