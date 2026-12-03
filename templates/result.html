@@ -58,7 +58,9 @@
           <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
           <div class="probability-track" role="progressbar" aria-valuenow="{{ '%.2f'|format(phishing_percent) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Phishing risk estimate {{ '%.2f'|format(phishing_percent) }} percent"><span class="{% if scan.prediction == 'phishing' %}track-danger{% elif scan.prediction == 'uncertain' %}track-uncertain{% else %}track-safe{% endif %}" style="width: {{ '%.2f'|format(phishing_percent) }}%"></span></div>
         </div>
-        <span class="result-card-foot">{% if scan.method == 'Line-count rule' %}Line-count rule{% else %}Model score · not a certainty{% endif %}</span>
+        {% if scan.method != 'Line-count rule' %}
+        <span class="result-card-foot">Model score · not a certainty</span>
+        {% endif %}
       </article>
       {% endif %}
     </section>

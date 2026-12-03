@@ -248,6 +248,7 @@ class ScannerAPITests(unittest.TestCase):
                 self.assertIn(f"{expected_probability * 100:.2f}".encode(), report_page.data)
                 self.assertNotIn(b"Generate AI risk report", report_page.data)
                 self.assertIn(b"PHISHING PROBABILITY", report_page.data)
+                self.assertNotIn(b"Line-count rule", report_page.data)
                 self.assertIn(
                     b"LOWER RISK" if expected_probability < 0.5 else b"CRITICAL",
                     report_page.data,
