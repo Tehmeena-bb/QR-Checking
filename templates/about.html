@@ -5,18 +5,18 @@
   <section class="page-heading">
     <span class="eyebrow"><i></i> DOCUMENTATION</span>
     <h1>About <span>QR Sentinel.</span></h1>
-    <p>A local-first QR code and URL phishing-detection tool built for fast, private inspection.</p>
+    <p>A QR code and URL phishing-risk tool that separates local URL scoring from optional AI analysis.</p>
   </section>
   <section class="about-grid">
     <article class="about-card">
       <span class="about-icon">⌘</span>
       <h2>How it works</h2>
-      <p>QR codes are decoded locally from uploaded images or your webcam. Extracted URLs are scored as plain text by a trained TF-IDF + Logistic Regression model without opening or fetching the destination.</p>
+      <p>QR codes are decoded locally from uploaded images or your webcam. Web URLs are scored by a trained TF-IDF + Logistic Regression model without opening the destination. With consent, non-URL QR text is sent to OpenAI for a cautious report.</p>
     </article>
     <article class="about-card">
       <span class="about-icon about-icon-blue">♙</span>
       <h2>Privacy &amp; limitations</h2>
-      <p>All checks run on your machine and recent results are saved in a local SQLite database. Predictions are pattern-based estimates and do not inspect live webpage content.</p>
+      <p>Wi-Fi passwords are masked before non-URL analysis and storage. Other QR text is sent to OpenAI only with consent. Reports are uncalibrated estimates, do not verify who created the QR, and may incur API charges. Do not submit confidential content.</p>
     </article>
   </section>
   <a class="button button-primary" href="{{ url_for('scanner') }}">Open scanner <span>↗</span></a>

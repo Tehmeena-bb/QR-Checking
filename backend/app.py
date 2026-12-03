@@ -1,3 +1,4 @@
+import json
 import os
 import sqlite3
 from contextlib import contextmanager
@@ -9,6 +10,12 @@ import psycopg
 from psycopg.rows import dict_row
 
 from backend.predictor import URLPredictor
+from backend.non_url_analyzer import (
+    OpenAIConfigurationError,
+    OpenAIServiceError,
+    analyze_non_url_content,
+    redact_sensitive_content,
+)
 from backend.qr_scanner import QRImageError, decode_qr_image
 from backend.url_validator import InvalidURL, normalize_web_url
 
@@ -17,6 +24,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 MODEL_PATH = PROJECT_ROOT / "models" / "logistic_tfidf_model.pkl"
 DATABASE_PATH = PROJECT_ROOT / "database" / "scans.db"
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+MAX_QR_CONTENT_CHARS = 4096
 
 
 def normalize_database_url(database_url: str | None) -> str | None:
@@ -82,7 +90,8 @@ def create_app(test_config: dict | None = None) -> Flask:
                         prediction TEXT NOT NULL,
                         phishing_probability DOUBLE PRECISION,
                         safe_probability DOUBLE PRECISION,
-                        method TEXT NOT NULL
+                        method TEXT NOT NULL,
+                        analysis_report TEXT
                     )
                     """
                 )
@@ -98,24 +107,48 @@ def create_app(test_config: dict | None = None) -> Flask:
                         prediction TEXT NOT NULL,
                         phishing_probability REAL,
                         safe_probability REAL,
-                        method TEXT NOT NULL
+                        method TEXT NOT NULL,
+                        analysis_report TEXT
                     )
                     """
                 )
+            if database_url:
+                connection.execute(
+                    "ALTER TABLE scans ADD COLUMN IF NOT EXISTS analysis_report TEXT"
+                )
+            else:
+                columns = {
+                    row["name"]
+                    for row in connection.execute("PRAGMA table_info(scans)").fetchall()
+                }
+                if "analysis_report" not in columns:
+                    connection.execute("ALTER TABLE scans ADD COLUMN analysis_report TEXT")
+
+            old_scans = execute_query(
+                connection, "SELECT id, content FROM scans WHERE url IS NULL"
+            ).fetchall()
+            for scan in old_scans:
+                redacted_content = redact_sensitive_content(scan["content"])
+                if redacted_content != scan["content"]:
+                    execute_query(
+                        connection,
+                        "UPDATE scans SET content = ? WHERE id = ?",
+                        (redacted_content, scan["id"]),
+                    )
 
     def save_scan(
         source: str,
         content: str,
         url: str | None,
         analysis: dict | None,
+        analysis_report: str | None = None,
     ) -> int:
-        is_web_url = analysis is not None
         with connect_db() as connection:
             insert_query = """
                 INSERT INTO scans (
                     created_at, source, content, url, prediction,
-                    phishing_probability, safe_probability, method
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    phishing_probability, safe_probability, method, analysis_report
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """
             if database_url:
                 insert_query += " RETURNING id"
@@ -127,25 +160,62 @@ def create_app(test_config: dict | None = None) -> Flask:
                     source,
                     content[:MAX_UPLOAD_BYTES],
                     url,
-                    analysis["prediction"] if is_web_url else "not_a_web_url",
-                    analysis["phishing_probability"] if is_web_url else None,
-                    analysis["safe_probability"] if is_web_url else None,
-                    analysis["method"] if is_web_url else "URL validation",
+                    analysis["prediction"] if analysis else "not_a_web_url",
+                    analysis["phishing_probability"] if analysis else None,
+                    analysis["safe_probability"] if analysis else None,
+                    analysis["method"] if analysis else "URL validation",
+                    analysis_report,
                 ),
             )
             if database_url:
                 return int(cursor.fetchone()["id"])
             return int(cursor.lastrowid)
 
-    def analyze_content(content: str, source: str) -> dict:
+    def analyze_content(content: str, source: str, ai_consent: bool = False) -> dict:
         try:
             url = normalize_web_url(content)
         except InvalidURL:
+            content = redact_sensitive_content(content)
+            if len(content) > MAX_QR_CONTENT_CHARS:
+                raise ValueError("QR content is too long to analyze.")
+            if ai_consent:
+                report = analyze_non_url_content(content)
+                prediction = {
+                    "potential_phishing": "phishing",
+                    "no_obvious_phishing": "safe",
+                    "uncertain": "uncertain",
+                }[report["verdict"]]
+                analysis = {
+                    "prediction": prediction,
+                    "phishing_probability": report["phishing_probability"],
+                    "safe_probability": 1.0 - report["phishing_probability"],
+                    "method": "OpenAI AI estimate",
+                }
+                scan_id = save_scan(
+                    source,
+                    content,
+                    None,
+                    analysis,
+                    json.dumps(report, ensure_ascii=False),
+                )
+                return {
+                    "status": "ai_analyzed",
+                    "scan_id": scan_id,
+                    "source": source,
+                    "content": content,
+                    **analysis,
+                    "report": report,
+                    "result_url": url_for("result", scan_id=scan_id),
+                }
+
             scan_id = save_scan(source, content, None, None)
             return {
                 "status": "not_a_web_url",
                 "content": content,
-                "message": "QR content detected, but it is not a supported HTTP/HTTPS web address.",
+                "message": (
+                    "This QR contains non-URL content. Select the OpenAI analysis "
+                    "option and scan it again for an AI-generated report."
+                ),
                 "scan_id": scan_id,
                 "result_url": url_for("result", scan_id=scan_id),
             }
@@ -203,6 +273,12 @@ def create_app(test_config: dict | None = None) -> Flask:
             ).fetchone()
         if scan is None:
             return render_template("result.html", scan=None), 404
+        scan = dict(scan)
+        scan["ai_report"] = (
+            json.loads(scan["analysis_report"])
+            if scan.get("analysis_report")
+            else None
+        )
         return render_template("result.html", scan=scan)
 
     @app.post("/api/analyze-url")
@@ -230,7 +306,22 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify(
                 {"error": "No readable QR code found. Try a sharper image with the full code visible."}
             ), 422
-        return jsonify(analyze_content(content, "image_upload"))
+        if len(content) > MAX_QR_CONTENT_CHARS:
+            return jsonify({"error": "QR content is too long to analyze."}), 413
+        try:
+            return jsonify(
+                analyze_content(
+                    content,
+                    "image_upload",
+                    request.form.get("ai_consent") == "true",
+                )
+            )
+        except OpenAIConfigurationError as error:
+            return jsonify({"error": str(error)}), 503
+        except OpenAIServiceError as error:
+            return jsonify({"error": str(error)}), 502
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 413
 
     @app.post("/api/scan-frame")
     def scan_frame():
@@ -246,7 +337,22 @@ def create_app(test_config: dict | None = None) -> Flask:
             return jsonify({"error": str(error)}), 400
         if content is None:
             return jsonify({"status": "not_found"}), 200
-        return jsonify(analyze_content(content, "webcam"))
+        if len(content) > MAX_QR_CONTENT_CHARS:
+            return jsonify({"error": "QR content is too long to analyze."}), 413
+        try:
+            return jsonify(
+                analyze_content(
+                    content,
+                    "webcam",
+                    request.form.get("ai_consent") == "true",
+                )
+            )
+        except OpenAIConfigurationError as error:
+            return jsonify({"error": str(error)}), 503
+        except OpenAIServiceError as error:
+            return jsonify({"error": str(error)}), 502
+        except ValueError as error:
+            return jsonify({"error": str(error)}), 413
 
     @app.errorhandler(413)
     def request_too_large(_error):

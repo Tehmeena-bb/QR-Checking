@@ -9,6 +9,10 @@
   </section>
 
   <section class="scan-workspace" aria-label="QR and URL scanner">
+    <label class="ai-consent" for="ai-consent">
+      <input id="ai-consent" type="checkbox">
+      <span><strong>AI analysis for non-URL QR codes</strong> If selected, QR text is sent to OpenAI for a risk report. Wi-Fi passwords are masked. API usage may incur charges; do not scan confidential details.</span>
+    </label>
     <div class="scan-tabs" role="tablist" aria-label="Scan methods">
       <button class="scan-tab active" type="button" role="tab" id="tab-upload" aria-selected="true" aria-controls="panel-upload" data-scan-tab="panel-upload"><span aria-hidden="true">▦</span> Image upload</button>
       <button class="scan-tab" type="button" role="tab" id="tab-webcam" aria-selected="false" aria-controls="panel-webcam" data-scan-tab="panel-webcam"><span aria-hidden="true">▣</span> Live webcam</button>
@@ -49,9 +53,9 @@
         <img id="qr-preview-large" alt="Full-size preview of the selected QR-code image">
       </dialog>
       <div class="privacy-strip">
-        <span><i>◇</i> URL-only text analysis</span>
+        <span><i>◇</i> URLs use the local model</span>
         <span><i>↗</i> Zero destination visits</span>
-        <span><i>▤</i> Saved locally in SQLite</span>
+        <span><i>▤</i> Non-URL AI requires consent</span>
       </div>
     </section>
 

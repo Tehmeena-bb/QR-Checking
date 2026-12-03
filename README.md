@@ -1,6 +1,6 @@
 # QR Sentinel — QR Phishing Detection System
 
-A local Flask web application built around the QR scanner and trained model from the supplied Google Colab notebooks. It can analyze a QR-code image, scan live through a laptop webcam, or assess a web address entered manually. Results and scan history are stored locally in SQLite.
+A Flask web application built around the QR scanner and trained model from the supplied Google Colab notebooks. It can analyze a QR-code image, scan live through a laptop webcam, or assess a web address entered manually. URL scans use the local model; optional OpenAI analysis is available for non-URL QR content.
 
 > **Safety note:** This is a URL-text risk estimate, not a guarantee of safety. The application never opens a submitted URL, follows redirects, or fetches a destination website.
 
@@ -10,8 +10,9 @@ A local Flask web application built around the QR scanner and trained model from
 - **Live webcam:** The browser captures 640 × 480-or-smaller frames every 200 ms and sends them to the local Flask app for QR decoding. Scanning stops after 30 seconds if no QR is found. Video is not recorded or stored.
 - **URL analysis:** Enter an HTTP/HTTPS address or a bare domain such as `example.com`.
 - **Model result:** Shows the predicted class and phishing probability from the supplied TF-IDF + Logistic Regression pipeline.
+- **Non-URL QR analysis:** With user consent, non-URL QR text is sent to OpenAI for a summary, risk factors, recommendations, and an uncalibrated phishing-risk estimate. Wi-Fi passwords are masked before sending.
 - **Scan history:** Saves up to 100 recent records in SQLite locally, or PostgreSQL when `DATABASE_URL` is configured.
-- **Non-web QR content:** Text, Wi-Fi payloads, and other non-HTTP/HTTPS content are recorded as unclassified, not called safe.
+- **Wi-Fi QR privacy:** Wi-Fi passwords are masked before analysis and storage. A Wi-Fi QR alone cannot prove that the network is genuine.
 
 ## Start the project on Windows
 
@@ -47,7 +48,9 @@ Use Python 3.10 or 3.11 for the smoothest compatibility with the saved scikit-le
 
 5. Open **http://127.0.0.1:5000** in Chrome or Edge. Webcam access works on `localhost` after you grant camera permission.
 
-The database is created automatically the first time the app starts. Without `DATABASE_URL`, local development uses `database/scans.db` (SQLite). Set `DATABASE_URL` to a PostgreSQL connection URL in the deployment environment to use PostgreSQL. Never commit database credentials or a `.env` file. Existing SQLite history is not automatically copied to PostgreSQL.
+The database is created automatically the first time the app starts. Without `DATABASE_URL`, local development uses `database/scans.db` (SQLite). Set `DATABASE_URL` to a PostgreSQL connection URL in the deployment environment to use PostgreSQL. Never commit database credentials, `OPENAI_API_KEY`, or a `.env` file. Existing SQLite history is not automatically copied to PostgreSQL.
+
+Non-URL AI analysis requires `OPENAI_API_KEY`; URL scans work without it. For local development, the app reads this key from the ignored `.env` file or the process environment. The scanner shows an opt-in notice before sending non-URL QR text to OpenAI. Wi-Fi passwords are masked first. AI scores are uncalibrated estimates, do not verify who created the QR, and may incur API charges. Do not submit confidential content.
 
 Keep the terminal open while using the site; press `Ctrl+C` to stop the server.
 
@@ -59,7 +62,7 @@ The repository includes a Render Blueprint in `render.yaml`. To deploy it:
 2. Choose **New > Blueprint** and connect `Tehmeena-bb/QR-Checking`.
 3. Keep the Blueprint settings from `render.yaml` and deploy the `qr-checking` web service.
 
-The Blueprint pins Python 3.11.11 for the saved model, installs the dependencies, and starts the app with Gunicorn. The app uses SQLite by default, but Render's free service filesystem is temporary, so scan history may be lost when the service restarts or redeploys. To keep history, attach a PostgreSQL database and set the service's `DATABASE_URL` environment variable to its connection string; the app already supports this.
+The Blueprint pins Python 3.11.11 for the saved model, installs the dependencies, and starts the app with Gunicorn. Add your OpenAI API key as the `OPENAI_API_KEY` secret in the Render service's environment settings; never put the key in GitHub. URL scans do not require the key. The app uses SQLite by default, but Render's free service filesystem is temporary, so scan history may be lost when the service restarts or redeploys. To keep history, attach a PostgreSQL database and set the service's `DATABASE_URL` environment variable to its connection string; the app already supports this.
 
 ### If the model does not load
 
@@ -79,6 +82,7 @@ Do not replace or re-train the model unless you intend to change the model used 
 | `requirements.txt` | Python packages required by the app. |
 | `.gitignore` | Excludes virtual environments, caches, and the local database. |
 | `backend/app.py` | Flask routes, JSON APIs, model coordination, SQLite/PostgreSQL history, and upload limits. |
+| `backend/non_url_analyzer.py` | Redacts Wi-Fi passwords and requests structured non-URL QR reports from OpenAI. |
 | `backend/predictor.py` | Loads the saved model and converts its output into a phishing/safe result and probabilities. |
 | `backend/qr_scanner.py` | Decodes QR content from uploaded images and webcam frames with OpenCV. |
 | `backend/url_validator.py` | Accepts HTTP/HTTPS URLs, normalizes bare domains, and rejects unsupported input. |

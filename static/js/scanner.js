@@ -16,6 +16,7 @@ const urlForm = document.querySelector("#url-form");
 const urlInput = document.querySelector("#url-input");
 const messageBox = document.querySelector("#scan-message");
 const resultBox = document.querySelector("#live-result");
+const aiConsent = document.querySelector("#ai-consent");
 const video = document.querySelector("#camera-video");
 const cameraPlaceholder = document.querySelector("#camera-placeholder");
 const cameraOverlay = document.querySelector("#camera-overlay");
@@ -99,6 +100,36 @@ function showResult(result) {
   if (result.status === "not_a_web_url") {
     addElement(heading, "h3", "text-neutral", "QR detected · not a web address");
     addElement(resultBox, "p", "live-result-copy", result.message);
+  } else if (result.status === "ai_analyzed") {
+    const verdictLabels = {
+      phishing: ["Potential phishing", "text-danger"],
+      safe: ["No obvious phishing signs", "text-safe"],
+      uncertain: ["Could not verify", "text-neutral"],
+    };
+    const [label, className] = verdictLabels[result.prediction] || verdictLabels.uncertain;
+    addElement(heading, "h3", className, label);
+    addElement(
+      resultBox,
+      "p",
+      "live-result-copy",
+      `${result.report.content_type}: ${result.report.summary}`
+    );
+    addElement(resultBox, "p", "live-result-copy", result.report.full_report);
+    addElement(
+      resultBox,
+      "p",
+      "live-result-copy",
+      `AI phishing-risk estimate: ${(result.phishing_probability * 100).toFixed(2)}%. This is an uncalibrated estimate, not verification.`
+    );
+    for (const [label, items] of [
+      ["Risk factors", result.report.risk_factors],
+      ["Recommendations", result.report.recommendations],
+    ]) {
+      if (!items.length) continue;
+      addElement(resultBox, "strong", "live-result-copy", label);
+      const list = addElement(resultBox, "ul", "live-result-list");
+      for (const item of items) addElement(list, "li", "live-result-copy", item);
+    }
   } else {
     const isPhishing = result.prediction === "phishing";
     addElement(
@@ -215,6 +246,7 @@ uploadForm.addEventListener("submit", async (event) => {
   try {
     const formData = new FormData();
     formData.append("image", image);
+    formData.append("ai_consent", String(aiConsent.checked));
     showResult(await postForm("/api/scan-image", formData));
   } catch (error) {
     showMessage(error.message);
@@ -296,6 +328,7 @@ async function scanFrames() {
         if (!frame) throw new Error("Could not capture a camera frame.");
         const formData = new FormData();
         formData.append("image", frame, "camera-frame.jpg");
+        formData.append("ai_consent", String(aiConsent.checked));
         const result = await postForm("/api/scan-frame", formData);
         if (!scanInProgress) return;
         if (result.status !== "not_found") {

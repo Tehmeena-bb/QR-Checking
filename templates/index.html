@@ -5,15 +5,15 @@
   <section class="overview-hero">
     <div class="hero-copy">
       <h1>Look closer.<br><span>Scan safer.</span></h1>
-      <p>Check where a QR code leads before you visit. Analyze a QR image, use your webcam, or paste a web address into your trained phishing-detection model.</p>
+      <p>Inspect a QR image or webcam scan. Web URLs use the trained local model; with consent, other QR text can receive an OpenAI risk report.</p>
       <div class="hero-actions">
         <a class="button button-primary" href="{{ url_for('scanner') }}">Open scanner <span aria-hidden="true">↗</span></a>
         <a class="button button-secondary" href="{{ url_for('about') }}">How it works <span aria-hidden="true">→</span></a>
       </div>
       <div class="telemetry-strip" aria-label="Privacy and model facts">
-        <div><strong>0</strong><span>External requests</span></div>
+        <div><strong>Opt-in</strong><span>OpenAI analysis</span></div>
         <div><strong class="accent-text">3</strong><span>Scan methods</span></div>
-        <div><strong>Local</strong><span>Model inference</span></div>
+        <div><strong>URL</strong><span>Local model</span></div>
       </div>
     </div>
     <div class="inspection-card">

@@ -16,14 +16,20 @@
     {% if scan.prediction == 'phishing' %}
       <section class="verdict-banner verdict-banner-danger" aria-label="Model assessment">
         <span class="verdict-symbol" aria-hidden="true">⚠</span>
-        <div><span class="eyebrow">MODEL ASSESSMENT</span><h2>Potential phishing</h2><p>The model found URL patterns associated with phishing. Do not visit unless you can independently verify it.</p></div>
-        <span class="risk-label">HIGH RISK SIGNAL</span>
+        <div><span class="eyebrow">{% if scan.ai_report %}AI ASSESSMENT{% else %}MODEL ASSESSMENT{% endif %}</span><h2>Potential phishing</h2><p>{% if scan.ai_report %}The AI found warning signs in the QR text. This estimate is not verification; check the source independently.{% else %}The model found URL patterns associated with phishing. Do not visit unless you can independently verify it.{% endif %}</p></div>
+        <span class="risk-label">{% if scan.ai_report %}AI RISK ESTIMATE{% else %}HIGH RISK SIGNAL{% endif %}</span>
       </section>
     {% elif scan.prediction == 'safe' %}
       <section class="verdict-banner verdict-banner-safe" aria-label="Model assessment">
         <span class="verdict-symbol" aria-hidden="true">✓</span>
-        <div><span class="eyebrow">MODEL ASSESSMENT</span><h2>Likely safe</h2><p>No strong phishing patterns were detected in this URL.</p></div>
-        <span class="risk-label">LOWER RISK SIGNAL</span>
+        <div><span class="eyebrow">{% if scan.ai_report %}AI ASSESSMENT{% else %}MODEL ASSESSMENT{% endif %}</span><h2>{% if scan.ai_report %}No obvious phishing signs{% else %}Likely safe{% endif %}</h2><p>{% if scan.ai_report %}This AI estimate is based only on the QR text and does not verify its source.{% else %}No strong phishing patterns were detected in this URL.{% endif %}</p></div>
+        <span class="risk-label">{% if scan.ai_report %}LOWER RISK ESTIMATE{% else %}LOWER RISK SIGNAL{% endif %}</span>
+      </section>
+    {% elif scan.prediction == 'uncertain' %}
+      <section class="verdict-banner verdict-banner-neutral" aria-label="AI assessment">
+        <span class="verdict-symbol" aria-hidden="true">?</span>
+        <div><span class="eyebrow">AI ASSESSMENT</span><h2>Could not verify</h2><p>{{ scan.ai_report.summary }}</p></div>
+        <span class="risk-label">UNCERTAIN</span>
       </section>
     {% else %}
       <section class="verdict-banner verdict-banner-neutral" aria-label="QR content">
@@ -37,7 +43,7 @@
       <article class="result-card extracted-card">
         <div class="result-card-content">
           <div class="result-card-label"><span>EXTRACTED CONTENT</span><span class="source-badge">{% if scan.source == 'image_upload' %}Image Upload{% elif scan.source == 'manual_url' %}Manual URL{% else %}Webcam{% endif %}</span></div>
-          <div class="extracted-value"><p>{{ scan.url or scan.content }}</p><button class="icon-button copy-url" type="button" data-copy-text="{{ scan.url or scan.content }}" aria-label="Copy extracted URL" title="Copy URL">▣</button></div>
+          <div class="extracted-value"><p>{{ scan.url or scan.content }}</p><button class="icon-button copy-url" type="button" data-copy-text="{{ scan.url or scan.content }}" aria-label="Copy extracted content" title="Copy content">▣</button></div>
         </div>
         <div class="result-card-foot">
           {% if scan.url and scan.url[:7]|lower == 'http://' %}<span class="http-warning">♙ Unencrypted HTTP</span>{% endif %}
@@ -48,16 +54,29 @@
       {% set phishing_percent = scan.phishing_probability * 100 %}
       <article class="result-card probability-card">
         <div>
-          <div class="result-card-label"><span>PHISHING PROBABILITY</span><span class="probability-level {% if scan.prediction == 'phishing' %}danger-text{% else %}safe-text{% endif %}">{% if phishing_percent >= 80 %}CRITICAL{% elif phishing_percent >= 50 %}ELEVATED{% else %}MODEL SCORE{% endif %}</span></div>
-          <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
-          <div class="probability-track" role="progressbar" aria-valuenow="{{ '%.2f'|format(phishing_percent) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Phishing probability {{ '%.2f'|format(phishing_percent) }} percent"><span class="{% if scan.prediction == 'phishing' %}track-danger{% else %}track-safe{% endif %}" style="width: {{ '%.2f'|format(phishing_percent) }}%"></span></div>
+          <div class="result-card-label"><span>{% if scan.ai_report %}AI PHISHING-RISK ESTIMATE{% else %}PHISHING PROBABILITY{% endif %}</span><span class="probability-level {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{% if scan.prediction == 'uncertain' %}UNCERTAIN{% elif phishing_percent >= 80 %}CRITICAL{% elif phishing_percent >= 50 %}ELEVATED{% else %}LOWER RISK{% endif %}</span></div>
+          <p class="probability-number {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'uncertain' %}text-neutral{% else %}safe-text{% endif %}">{{ "%.2f"|format(phishing_percent) }}<small>%</small></p>
+          <div class="probability-track" role="progressbar" aria-valuenow="{{ '%.2f'|format(phishing_percent) }}" aria-valuemin="0" aria-valuemax="100" aria-label="Phishing risk estimate {{ '%.2f'|format(phishing_percent) }} percent"><span class="{% if scan.prediction == 'phishing' %}track-danger{% elif scan.prediction == 'uncertain' %}track-uncertain{% else %}track-safe{% endif %}" style="width: {{ '%.2f'|format(phishing_percent) }}%"></span></div>
         </div>
-        <span class="result-card-foot">Model score · not a certainty</span>
+        <span class="result-card-foot">{% if scan.ai_report %}AI estimate only · not calibrated or verified{% else %}Model score · not a certainty{% endif %}</span>
       </article>
       {% endif %}
     </section>
 
-    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Keep your guard up.</strong> This tool analyzes URL text only. It does not check page content, redirects, or the live reputation of a website. Never rely on a “likely safe” result alone.</p></aside>
+    {% if scan.ai_report %}
+    <section class="ai-report-card">
+      <span class="eyebrow">FULL AI REPORT · {{ scan.ai_report.content_type }}</span>
+      <p>{{ scan.ai_report.full_report }}</p>
+      {% if scan.ai_report.risk_factors %}
+      <h3>Risk factors</h3><ul>{% for item in scan.ai_report.risk_factors %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
+      {% if scan.ai_report.recommendations %}
+      <h3>Recommendations</h3><ul>{% for item in scan.ai_report.recommendations %}<li>{{ item }}</li>{% endfor %}</ul>
+      {% endif %}
+    </section>
+    {% endif %}
+
+    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Keep your guard up.</strong> {% if scan.ai_report %}OpenAI analyzed the QR text after Wi-Fi password masking. The AI estimate is not calibrated and cannot verify who created the QR or whether a Wi-Fi network is genuine.{% else %}This tool analyzes URL text only. It does not check page content, redirects, or the live reputation of a website. Never rely on a “likely safe” result alone.{% endif %}</p></aside>
     <div class="result-actions"><a class="button button-primary" href="{{ url_for('scanner') }}">Scan another <span>→</span></a><a class="button button-secondary" href="{{ url_for('history') }}">View scan history</a><span class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></span></div>
   {% else %}
     <section class="empty-state"><h2>Result not found</h2><p>This scan may have been cleared or the address may be incorrect.</p><a class="button button-primary" href="{{ url_for('history') }}">Return to scan history</a></section>

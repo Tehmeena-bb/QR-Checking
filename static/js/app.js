@@ -35,7 +35,7 @@ if (copyUrlButton && copyFeedback) {
     const value = copyUrlButton.dataset.copyText || "";
     try {
       await navigator.clipboard.writeText(value);
-      copyFeedback.textContent = "URL copied.";
+      copyFeedback.textContent = "Content copied.";
     } catch {
       const fallback = document.createElement("textarea");
       fallback.value = value;
@@ -46,7 +46,7 @@ if (copyUrlButton && copyFeedback) {
       fallback.select();
       const copied = document.execCommand("copy");
       fallback.remove();
-      copyFeedback.textContent = copied ? "URL copied." : "Could not copy the URL.";
+      copyFeedback.textContent = copied ? "Content copied." : "Could not copy the content.";
     }
   });
 }

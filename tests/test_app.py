@@ -1,12 +1,21 @@
 from io import BytesIO
+import json
+import os
+import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 import cv2
 import numpy as np
 from backend.app import create_app, normalize_database_url
+from backend.non_url_analyzer import (
+    OpenAIConfigurationError,
+    analyze_non_url_content,
+    redact_sensitive_content,
+)
 from backend.qr_scanner import QRImageError, decode_qr_image
 from backend.url_validator import InvalidURL, normalize_web_url
 
@@ -27,6 +36,90 @@ class URLValidationTests(unittest.TestCase):
             normalize_web_url("https:///path")
 
 
+class NonURLRedactionTests(unittest.TestCase):
+    def test_redacts_wifi_password_without_breaking_escaped_semicolons(self):
+        payload = r"WIFI:T:WPA;S:Hostel;P:secret\;with\;semicolons;H:false;;"
+        self.assertEqual(
+            redact_sensitive_content(payload),
+            "WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;",
+        )
+
+    def test_openai_returns_structured_non_url_report(self):
+        report = {
+            "content_type": "Plain text",
+            "verdict": "uncertain",
+            "phishing_probability": 0.5,
+            "summary": "The content cannot be verified.",
+            "full_report": "No trusted source was supplied.",
+            "risk_factors": [],
+            "recommendations": ["Verify the source independently."],
+        }
+        client = SimpleNamespace(
+            responses=SimpleNamespace(
+                create=Mock(
+                    return_value=SimpleNamespace(output_text=json.dumps(report))
+                )
+            )
+        )
+        with (
+            patch.dict(
+                os.environ,
+                {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "gpt-6-luna"},
+            ),
+            patch("backend.non_url_analyzer.OpenAI", return_value=client) as openai_client,
+        ):
+            result = analyze_non_url_content("Plain text")
+
+        self.assertEqual(result, report)
+        openai_client.assert_called_once_with(
+            api_key="test-key", timeout=20.0, max_retries=1
+        )
+        request = client.responses.create.call_args.kwargs
+        self.assertEqual(request["model"], "gpt-6-luna")
+        self.assertFalse(request["store"])
+        self.assertEqual(request["text"]["format"]["type"], "json_schema")
+
+    def test_openai_requires_api_key(self):
+        with patch.dict(os.environ, {"OPENAI_API_KEY": ""}):
+            with self.assertRaises(OpenAIConfigurationError):
+                analyze_non_url_content("Plain text")
+
+    def test_wifi_payload_always_has_uncertain_ai_verdict(self):
+        response_report = {
+            "content_type": "Wi-Fi configuration",
+            "verdict": "no_obvious_phishing",
+            "phishing_probability": 0.02,
+            "summary": "The network looks safe.",
+            "full_report": "The Wi-Fi settings look normal.",
+            "risk_factors": [],
+            "recommendations": [],
+        }
+        client = SimpleNamespace(
+            responses=SimpleNamespace(
+                create=Mock(
+                    return_value=SimpleNamespace(
+                        output_text=json.dumps(response_report)
+                    )
+                )
+            )
+        )
+        with (
+            patch.dict(
+                os.environ,
+                {"OPENAI_API_KEY": "test-key", "OPENAI_MODEL": "gpt-6-luna"},
+            ),
+            patch("backend.non_url_analyzer.OpenAI", return_value=client),
+        ):
+            result = analyze_non_url_content(
+                "WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;"
+            )
+
+        self.assertEqual(result["verdict"], "uncertain")
+        self.assertEqual(result["phishing_probability"], 0.5)
+        self.assertIn("cannot prove", result["summary"])
+        self.assertNotIn("looks safe", result["summary"])
+
+
 class DatabaseConfigTests(unittest.TestCase):
     def test_normalizes_render_postgres_url_scheme(self):
         self.assertEqual(
@@ -42,6 +135,9 @@ class DatabaseConfigTests(unittest.TestCase):
         class FakeCursor:
             def fetchone(self):
                 return {"id": 42}
+
+            def fetchall(self):
+                return []
 
         class FakeConnection:
             def __init__(self):
@@ -176,6 +272,131 @@ class ScannerAPITests(unittest.TestCase):
         self.assertEqual(history_response.status_code, 200)
         self.assertIn(b"Image Upload", history_response.data)
         self.assertIn(b"Webcam", history_response.data)
+
+    def test_non_url_scan_requires_consent_and_never_stores_wifi_password(self):
+        payload = "WIFI:T:WPA;S:Hostel;P:secret123;H:false;;"
+        image = cv2.QRCodeEncoder_create().encode(payload)
+        image = cv2.resize(image, (290, 290), interpolation=cv2.INTER_NEAREST)
+        image = cv2.copyMakeBorder(
+            image, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+        )
+        encoded, image_bytes = cv2.imencode(".png", image)
+        self.assertTrue(encoded)
+
+        with patch("backend.app.analyze_non_url_content") as analyze:
+            response = self.client.post(
+                "/api/scan-image",
+                data={
+                    "image": (BytesIO(image_bytes.tobytes()), "wifi.png"),
+                    "ai_consent": "false",
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "not_a_web_url")
+        analyze.assert_not_called()
+        history_response = self.client.get("/history")
+        self.assertNotIn(b"secret123", history_response.data)
+        self.assertIn(b"[REDACTED]", history_response.data)
+
+    def test_consented_non_url_scan_returns_and_saves_ai_report(self):
+        payload = "WIFI:T:WPA;S:Hostel;P:secret123;H:false;;"
+        image = cv2.QRCodeEncoder_create().encode(payload)
+        image = cv2.resize(image, (290, 290), interpolation=cv2.INTER_NEAREST)
+        image = cv2.copyMakeBorder(
+            image, 40, 40, 40, 40, cv2.BORDER_CONSTANT, value=(255, 255, 255)
+        )
+        encoded, image_bytes = cv2.imencode(".png", image)
+        self.assertTrue(encoded)
+        report = {
+            "content_type": "Wi-Fi configuration",
+            "verdict": "uncertain",
+            "phishing_probability": 0.5,
+            "summary": "The payload describes Wi-Fi settings.",
+            "full_report": "The QR text cannot verify the network owner.",
+            "risk_factors": [],
+            "recommendations": ["Confirm the network name with hostel staff."],
+        }
+
+        with patch("backend.app.analyze_non_url_content", return_value=report) as analyze:
+            response = self.client.post(
+                "/api/scan-image",
+                data={
+                    "image": (BytesIO(image_bytes.tobytes()), "wifi.png"),
+                    "ai_consent": "true",
+                },
+                content_type="multipart/form-data",
+            )
+
+        self.assertEqual(response.status_code, 200)
+        result = response.get_json()
+        self.assertEqual(result["status"], "ai_analyzed")
+        self.assertEqual(result["prediction"], "uncertain")
+        self.assertEqual(result["phishing_probability"], 0.5)
+        self.assertIn("P:[REDACTED]", result["content"])
+        analyze.assert_called_once_with("WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;")
+
+        full_report = self.client.get(result["result_url"])
+        self.assertEqual(full_report.status_code, 200)
+        self.assertIn(b"The QR text cannot verify the network owner.", full_report.data)
+        self.assertNotIn(b"secret123", full_report.data)
+
+    def test_existing_wifi_scan_history_is_redacted_on_startup(self):
+        db_path = Path(self.temp_dir.name) / "legacy-scans.db"
+        connection = sqlite3.connect(db_path)
+        with connection:
+            connection.execute(
+                """
+                CREATE TABLE scans (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    created_at TEXT NOT NULL,
+                    source TEXT NOT NULL,
+                    content TEXT NOT NULL,
+                    url TEXT,
+                    prediction TEXT NOT NULL,
+                    phishing_probability REAL,
+                    safe_probability REAL,
+                    method TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                """
+                INSERT INTO scans (
+                    created_at, source, content, url, prediction,
+                    phishing_probability, safe_probability, method
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    "2026-01-01T00:00:00+00:00",
+                    "image_upload",
+                    "WIFI:T:WPA;S:Hostel;P:old-secret;H:false;;",
+                    None,
+                    "not_a_web_url",
+                    None,
+                    None,
+                    "URL validation",
+                ),
+            )
+        connection.close()
+
+        create_app(
+            {
+                "TESTING": True,
+                "DATABASE_URL": None,
+                "DATABASE_PATH": db_path,
+                "MODEL_PATH": PROJECT_ROOT / "models" / "logistic_tfidf_model.pkl",
+            }
+        )
+        connection = sqlite3.connect(db_path)
+        with connection:
+            stored_content = connection.execute(
+                "SELECT content FROM scans WHERE id = 1"
+            ).fetchone()[0]
+        connection.close()
+        self.assertEqual(stored_content, "WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;")
+        self.assertNotIn("old-secret", stored_content)
 
 
 if __name__ == "__main__":
