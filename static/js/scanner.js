@@ -92,45 +92,15 @@ function addElement(parent, tag, className, text) {
 function showResult(result) {
   resultBox.replaceChildren();
   resultBox.hidden = false;
-  const heading = document.createElement("div");
-  heading.className = "live-result-heading";
-  addElement(heading, "span", "live-result-kicker", "ANALYSIS COMPLETE");
-  resultBox.append(heading);
+  const isNonUrl = ["not_a_web_url", "ai_analyzed"].includes(result.status);
 
-  if (result.status === "not_a_web_url") {
-    addElement(heading, "h3", "text-neutral", "QR detected · not a web address");
-    addElement(resultBox, "p", "live-result-copy", result.message);
-  } else if (result.status === "ai_analyzed") {
-    const verdictLabels = {
-      phishing: ["Potential phishing", "text-danger"],
-      safe: ["No obvious phishing signs", "text-safe"],
-      uncertain: ["Could not verify", "text-neutral"],
-    };
-    const [label, className] = verdictLabels[result.prediction] || verdictLabels.uncertain;
-    addElement(heading, "h3", className, label);
-    addElement(
-      resultBox,
-      "p",
-      "live-result-copy",
-      `${result.report.content_type}: ${result.report.summary}`
-    );
-    addElement(resultBox, "p", "live-result-copy", result.report.full_report);
-    addElement(
-      resultBox,
-      "p",
-      "live-result-copy",
-      `AI phishing-risk estimate: ${(result.phishing_probability * 100).toFixed(2)}%. This is an uncalibrated estimate, not verification.`
-    );
-    for (const [label, items] of [
-      ["Risk factors", result.report.risk_factors],
-      ["Recommendations", result.report.recommendations],
-    ]) {
-      if (!items.length) continue;
-      addElement(resultBox, "strong", "live-result-copy", label);
-      const list = addElement(resultBox, "ul", "live-result-list");
-      for (const item of items) addElement(list, "li", "live-result-copy", item);
-    }
+  if (isNonUrl) {
+    addElement(resultBox, "p", "live-result-copy", `This QR contains ${result.content}`);
   } else {
+    const heading = document.createElement("div");
+    heading.className = "live-result-heading";
+    addElement(heading, "span", "live-result-kicker", "ANALYSIS COMPLETE");
+    resultBox.append(heading);
     const isPhishing = result.prediction === "phishing";
     addElement(
       heading,

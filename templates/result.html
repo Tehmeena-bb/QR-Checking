@@ -76,7 +76,7 @@
     </section>
     {% endif %}
 
-    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Keep your guard up.</strong> {% if scan.ai_report %}OpenAI analyzed the QR text after Wi-Fi password masking. The AI estimate is not calibrated and cannot verify who created the QR or whether a Wi-Fi network is genuine.{% else %}This tool analyzes URL text only. It does not check page content, redirects, or the live reputation of a website. Never rely on a “likely safe” result alone.{% endif %}</p></aside>
+    <aside class="safety-note"><span aria-hidden="true">ⓘ</span><p><strong>Keep your guard up.</strong> {% if scan.ai_report %}The AI report uses QR text after Wi-Fi password masking. Its estimate is not calibrated and cannot verify who created the QR or whether a Wi-Fi network is genuine.{% else %}This tool analyzes URL text only. It does not check page content, redirects, or the live reputation of a website. Never rely on a “likely safe” result alone.{% endif %}</p></aside>
     <div class="result-actions"><a class="button button-primary" href="{{ url_for('scanner') }}">Scan another <span>→</span></a><a class="button button-secondary" href="{{ url_for('history') }}">View scan history</a><span class="copy-feedback" id="copy-feedback" role="status" aria-live="polite"></span></div>
   {% else %}
     <section class="empty-state"><h2>Result not found</h2><p>This scan may have been cleared or the address may be incorrect.</p><a class="button button-primary" href="{{ url_for('history') }}">Return to scan history</a></section>

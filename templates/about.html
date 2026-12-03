@@ -11,12 +11,12 @@
     <article class="about-card">
       <span class="about-icon">⌘</span>
       <h2>How it works</h2>
-      <p>QR codes are decoded locally from uploaded images or your webcam. Web URLs are scored by a trained TF-IDF + Logistic Regression model without opening the destination. With consent, non-URL QR text is sent to OpenAI for a cautious report.</p>
+      <p>QR codes are decoded locally from uploaded images or your webcam. Web URLs are scored by a trained TF-IDF + Logistic Regression model without opening the destination. With consent, non-URL QR text is sent to an external AI service for a cautious report.</p>
     </article>
     <article class="about-card">
       <span class="about-icon about-icon-blue">♙</span>
       <h2>Privacy &amp; limitations</h2>
-      <p>Wi-Fi passwords are masked before non-URL analysis and storage. Other QR text is sent to OpenAI only with consent. Reports are uncalibrated estimates, do not verify who created the QR, and may incur API charges. Do not submit confidential content.</p>
+      <p>Wi-Fi passwords are masked before non-URL analysis and storage. Other QR text is sent to an external AI service only with consent. Reports are uncalibrated estimates, do not verify who created the QR, and may incur API charges. Do not submit confidential content.</p>
     </article>
   </section>
   <a class="button button-primary" href="{{ url_for('scanner') }}">Open scanner <span>↗</span></a>

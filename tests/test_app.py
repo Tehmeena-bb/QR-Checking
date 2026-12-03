@@ -294,7 +294,12 @@ class ScannerAPITests(unittest.TestCase):
             )
 
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.get_json()["status"], "not_a_web_url")
+        result = response.get_json()
+        self.assertEqual(result["status"], "not_a_web_url")
+        self.assertEqual(
+            result["message"],
+            "This QR contains WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;",
+        )
         analyze.assert_not_called()
         history_response = self.client.get("/history")
         self.assertNotIn(b"secret123", history_response.data)
@@ -340,6 +345,7 @@ class ScannerAPITests(unittest.TestCase):
         full_report = self.client.get(result["result_url"])
         self.assertEqual(full_report.status_code, 200)
         self.assertIn(b"The QR text cannot verify the network owner.", full_report.data)
+        self.assertIn(b"50.00", full_report.data)
         self.assertNotIn(b"secret123", full_report.data)
 
     def test_existing_wifi_scan_history_is_redacted_on_startup(self):

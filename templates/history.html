@@ -31,7 +31,7 @@
         <tbody>
         {% for scan in scans %}
           <tr class="history-row" data-verdict="{{ 'not-a-url' if scan.prediction == 'not_a_web_url' else scan.prediction }}">
-            <td><span class="verdict-badge verdict-{{ scan.prediction }}">{% if scan.prediction == 'safe' and scan.method == 'OpenAI AI estimate' %}No obvious signs{% elif scan.prediction == 'safe' %}Likely safe{% elif scan.prediction == 'phishing' %}Potential phishing{% elif scan.prediction == 'uncertain' %}Uncertain{% else %}Not a URL{% endif %}</span></td>
+            <td><span class="verdict-badge verdict-{{ scan.prediction }}">{% if scan.prediction == 'safe' and scan.ai_report %}No obvious signs{% elif scan.prediction == 'safe' %}Likely safe{% elif scan.prediction == 'phishing' %}Potential phishing{% elif scan.prediction == 'uncertain' %}Uncertain{% else %}Not a URL{% endif %}</span></td>
             <td class="history-content">{{ scan.url or scan.content }}</td>
             <td class="history-source">{% if scan.source == 'image_upload' %}Image Upload{% elif scan.source == 'manual_url' %}Manual URL{% else %}Webcam{% endif %}</td>
             <td class="history-score {% if scan.prediction == 'phishing' %}danger-text{% elif scan.prediction == 'safe' %}safe-text{% endif %}">{% if scan.phishing_probability is not none %}{{ "%.2f"|format(scan.phishing_probability * 100) }}%{% else %}—{% endif %}</td>

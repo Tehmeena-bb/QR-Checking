@@ -189,7 +189,7 @@ def create_app(test_config: dict | None = None) -> Flask:
                     "prediction": prediction,
                     "phishing_probability": report["phishing_probability"],
                     "safe_probability": 1.0 - report["phishing_probability"],
-                    "method": "OpenAI AI estimate",
+                    "method": "AI estimate",
                 }
                 scan_id = save_scan(
                     source,
@@ -212,10 +212,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             return {
                 "status": "not_a_web_url",
                 "content": content,
-                "message": (
-                    "This QR contains non-URL content. Select the OpenAI analysis "
-                    "option and scan it again for an AI-generated report."
-                ),
+                "message": f"This QR contains {content}",
                 "scan_id": scan_id,
                 "result_url": url_for("result", scan_id=scan_id),
             }
