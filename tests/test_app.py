@@ -233,7 +233,8 @@ class ScannerAPITests(unittest.TestCase):
                 report_page = self.client.get(result["result_url"])
                 self.assertIn(f"{expected_probability * 100:.2f}".encode(), report_page.data)
                 self.assertNotIn(b"Generate AI risk report", report_page.data)
-                self.assertNotIn(b"PHISHING PROBABILITY", report_page.data)
+                self.assertIn(b"PHISHING PROBABILITY", report_page.data)
+                self.assertIn(b"LOWER RISK" if expected_probability == 0.1 else b"CRITICAL", report_page.data)
 
         history_response = self.client.get("/history")
         self.assertNotIn(b"secret123", history_response.data)
