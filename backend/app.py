@@ -5,7 +5,7 @@ from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 
-from flask import Flask, jsonify, render_template, request, url_for
+from flask import Flask, jsonify, redirect, render_template, request, url_for
 import psycopg
 from psycopg.rows import dict_row
 
@@ -171,6 +171,21 @@ def create_app(test_config: dict | None = None) -> Flask:
                 return int(cursor.fetchone()["id"])
             return int(cursor.lastrowid)
 
+    def analyze_non_url(content: str) -> tuple[dict, dict]:
+        report = analyze_non_url_content(content)
+        prediction = {
+            "potential_phishing": "phishing",
+            "no_obvious_phishing": "safe",
+            "uncertain": "uncertain",
+        }[report["verdict"]]
+        analysis = {
+            "prediction": prediction,
+            "phishing_probability": report["phishing_probability"],
+            "safe_probability": 1.0 - report["phishing_probability"],
+            "method": "AI estimate",
+        }
+        return report, analysis
+
     def analyze_content(content: str, source: str, ai_consent: bool = False) -> dict:
         try:
             url = normalize_web_url(content)
@@ -179,18 +194,7 @@ def create_app(test_config: dict | None = None) -> Flask:
             if len(content) > MAX_QR_CONTENT_CHARS:
                 raise ValueError("QR content is too long to analyze.")
             if ai_consent:
-                report = analyze_non_url_content(content)
-                prediction = {
-                    "potential_phishing": "phishing",
-                    "no_obvious_phishing": "safe",
-                    "uncertain": "uncertain",
-                }[report["verdict"]]
-                analysis = {
-                    "prediction": prediction,
-                    "phishing_probability": report["phishing_probability"],
-                    "safe_probability": 1.0 - report["phishing_probability"],
-                    "method": "AI estimate",
-                }
+                report, analysis = analyze_non_url(content)
                 scan_id = save_scan(
                     source,
                     content,
@@ -277,6 +281,58 @@ def create_app(test_config: dict | None = None) -> Flask:
             else None
         )
         return render_template("result.html", scan=scan)
+
+    @app.post("/result/<int:scan_id>/analyze")
+    def analyze_saved_scan(scan_id: int):
+        with connect_db() as connection:
+            row = execute_query(
+                connection, "SELECT * FROM scans WHERE id = ?", (scan_id,)
+            ).fetchone()
+        if row is None:
+            return render_template("result.html", scan=None), 404
+
+        scan = dict(row)
+        scan["ai_report"] = (
+            json.loads(scan["analysis_report"])
+            if scan.get("analysis_report")
+            else None
+        )
+        if scan["url"] is not None:
+            return render_template("result.html", scan=scan), 400
+        if scan["ai_report"]:
+            return redirect(url_for("result", scan_id=scan_id))
+
+        content = redact_sensitive_content(scan["content"])
+        try:
+            report, analysis = analyze_non_url(content)
+        except OpenAIConfigurationError as error:
+            return render_template(
+                "result.html", scan=scan, analysis_error=str(error)
+            ), 503
+        except OpenAIServiceError as error:
+            return render_template(
+                "result.html", scan=scan, analysis_error=str(error)
+            ), 502
+
+        with connect_db() as connection:
+            execute_query(
+                connection,
+                """
+                UPDATE scans
+                SET prediction = ?, phishing_probability = ?, safe_probability = ?,
+                    method = ?, analysis_report = ?
+                WHERE id = ?
+                """,
+                (
+                    analysis["prediction"],
+                    analysis["phishing_probability"],
+                    analysis["safe_probability"],
+                    analysis["method"],
+                    json.dumps(report, ensure_ascii=False),
+                    scan_id,
+                ),
+            )
+        return redirect(url_for("result", scan_id=scan_id))
 
     @app.post("/api/analyze-url")
     def analyze_url():

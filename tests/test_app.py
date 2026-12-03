@@ -304,6 +304,27 @@ class ScannerAPITests(unittest.TestCase):
         history_response = self.client.get("/history")
         self.assertNotIn(b"secret123", history_response.data)
         self.assertIn(b"[REDACTED]", history_response.data)
+        report_page = self.client.get(result["result_url"])
+        self.assertIn(b"Generate AI risk report", report_page.data)
+        self.assertIn(b"sent to an external AI service", report_page.data)
+
+        report = {
+            "content_type": "Wi-Fi configuration",
+            "verdict": "uncertain",
+            "phishing_probability": 0.5,
+            "summary": "The payload describes Wi-Fi settings.",
+            "full_report": "The QR text cannot verify the network owner.",
+            "risk_factors": [],
+            "recommendations": ["Confirm the network name with hostel staff."],
+        }
+        with patch("backend.app.analyze_non_url_content", return_value=report) as analyze:
+            generated = self.client.post(f"/result/{result['scan_id']}/analyze")
+        self.assertEqual(generated.status_code, 302)
+        analyze.assert_called_once_with("WIFI:T:WPA;S:Hostel;P:[REDACTED];H:false;;")
+        report_page = self.client.get(result["result_url"])
+        self.assertIn(b"50.00", report_page.data)
+        self.assertIn(b"The QR text cannot verify the network owner.", report_page.data)
+        self.assertNotIn(b"secret123", report_page.data)
 
     def test_consented_non_url_scan_returns_and_saves_ai_report(self):
         payload = "WIFI:T:WPA;S:Hostel;P:secret123;H:false;;"
